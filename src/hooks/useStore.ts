@@ -177,6 +177,13 @@ export function useStore() {
           const stored = normalizeSQLiteDictionaryInfo(persisted[index], index);
           try {
             const database = await SQLiteDictionaryDatabase.open(stored.bytes);
+            
+            // Build performance optimization indexes if they are missing (one-time migration for legacy imports)
+            if (!database.hasIndexes()) {
+              database.createIndexes();
+              stored.bytes = database.export();
+            }
+            
             opened.push({ stored, database });
           } catch {
             // Skip invalid persisted databases instead of blocking the whole app.
@@ -293,6 +300,9 @@ export function useStore() {
     setIsLoading(true);
     setError(null);
     setView('definition');
+
+    // Yield control to the browser to render the loading view before doing heavy database lookup
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     // Check imported SQLite dictionary first
     const sqliteResult = lookupSQLiteWord(trimmed, preferredDictionaryId);

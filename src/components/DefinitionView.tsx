@@ -72,19 +72,25 @@ export function DefinitionView({ store }: DefinitionViewProps) {
 
   // Sticky header on scroll
   useEffect(() => {
+    const container = scrollRef.current;
+    if (!container) return;
+
     const handleScroll = () => {
       if (titleRef.current) {
         const rect = titleRef.current.getBoundingClientRect();
-        setShowStickyHeader(rect.bottom < 0);
+        const containerRect = container.getBoundingClientRect();
+        setShowStickyHeader(rect.bottom < containerRect.top);
       }
     };
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+    container.addEventListener('scroll', handleScroll, { passive: true });
+    return () => container.removeEventListener('scroll', handleScroll);
+  }, [currentEntry?.word]);
 
   // Scroll to top on entry change
   useEffect(() => {
-    window.scrollTo(0, 0);
+    if (scrollRef.current) {
+      scrollRef.current.scrollTo(0, 0);
+    }
   }, [currentEntry?.word]);
 
   const handleWordClick = useCallback((word: string) => {
@@ -93,7 +99,7 @@ export function DefinitionView({ store }: DefinitionViewProps) {
 
   if (isLoading) {
     return (
-      <div className="pb-28 min-h-screen flex items-center justify-center">
+      <div className="pb-28 flex-1 flex items-center justify-center">
         <div className="text-center">
           <p className="font-display text-[4rem] text-text-disabled leading-none animate-pulse">…</p>
           <p className="text-text-tertiary mt-4 text-[0.9375rem]">Looking up word</p>
@@ -104,22 +110,24 @@ export function DefinitionView({ store }: DefinitionViewProps) {
 
   if (error || !currentEntry) {
     return (
-      <div className="pb-28 min-h-screen">
-        <div className="px-6 pt-6 max-w-[680px] mx-auto">
-          <button
-            onClick={() => store.setView('home')}
-            className="flex items-center gap-1 text-text-secondary hover:text-text-primary transition-colors mb-8"
-          >
-            <ChevronLeftIcon className="w-5 h-5" />
-            <span className="text-[0.875rem]">Back</span>
-          </button>
-        </div>
-        <div className="px-6 mt-16 max-w-[680px] mx-auto text-center">
-          <p className="font-display text-[4rem] text-text-disabled leading-none">∅</p>
-          <h3 className="font-display text-[1.25rem] text-text-primary mt-4">Word not found</h3>
-          <p className="text-text-tertiary mt-2 text-[0.9375rem]">
-            {error || 'No definitions available for this word.'}
-          </p>
+      <div className="flex-grow flex flex-col min-h-0 overflow-hidden">
+        <div className="flex-grow overflow-y-auto overscroll-behavior-y-contain -webkit-overflow-scrolling-touch pb-28" style={{ paddingTop: 'calc(1.5rem + env(safe-area-inset-top, 0px))' }}>
+          <div className="px-6 max-w-[680px] mx-auto">
+            <button
+              onClick={() => store.setView('home')}
+              className="flex items-center gap-1 text-text-secondary hover:text-text-primary transition-colors mb-8"
+            >
+              <ChevronLeftIcon className="w-5 h-5" />
+              <span className="text-[0.875rem]">Back</span>
+            </button>
+          </div>
+          <div className="px-6 mt-16 max-w-[680px] mx-auto text-center">
+            <p className="font-display text-[4rem] text-text-disabled leading-none">∅</p>
+            <h3 className="font-display text-[1.25rem] text-text-primary mt-4">Word not found</h3>
+            <p className="text-text-tertiary mt-2 text-[0.9375rem]">
+              {error || 'No definitions available for this word.'}
+            </p>
+          </div>
         </div>
       </div>
     );
@@ -147,10 +155,14 @@ export function DefinitionView({ store }: DefinitionViewProps) {
   const supportingTextSize = `${Math.max(12, fontSize - 1)}px`;
 
   return (
-    <div className="pb-28 min-h-screen" ref={scrollRef}>
+    <div className="flex-grow flex flex-col min-h-0 overflow-hidden relative">
       {/* Sticky Header */}
       <div
-        className={`definition-sticky-header fixed top-0 left-0 right-0 z-40 px-4 pt-3 ${showStickyHeader ? 'is-visible' : 'is-hidden pointer-events-none'}`}
+        className={`definition-sticky-header fixed left-0 right-0 z-40 px-4 ${showStickyHeader ? 'is-visible' : 'is-hidden pointer-events-none'}`}
+        style={{ 
+          top: 0,
+          paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))',
+        }}
         aria-hidden={!showStickyHeader}
       >
         <div className="max-w-[680px] mx-auto">
@@ -169,154 +181,158 @@ export function DefinitionView({ store }: DefinitionViewProps) {
         </div>
       </div>
 
-      {/* Back button */}
-      <div className="px-6 pt-6 max-w-[680px] mx-auto">
-        <button
-          onClick={() => store.setView('home')}
-          className="flex items-center gap-1 text-text-secondary hover:text-text-primary transition-colors"
-        >
-          <ChevronLeftIcon className="w-5 h-5" />
-          <span className="text-[0.875rem]">Back</span>
-        </button>
-      </div>
-
-      {/* Headword */}
-      <div className="px-6 pt-6 pb-2 max-w-[680px] mx-auto" ref={titleRef}>
-        <div className={titleOverflows ? 'marquee-container overflow-hidden' : ''}>
-          <h1
-            ref={titleInnerRef}
-            className={`font-display tracking-[-0.02em] text-text-primary leading-tight whitespace-nowrap ${titleOverflows ? 'inline-block' : ''}`}
-            style={{ 
-              fontSize: 'clamp(2.5rem, 8vw, 4.5rem)',
-              animation: titleOverflows ? 'marquee 10s linear infinite' : undefined,
-            }}
+      {/* Scrollable Content Container */}
+      <div 
+        ref={scrollRef}
+        className="flex-1 overflow-y-auto overscroll-behavior-y-contain -webkit-overflow-scrolling-touch pb-28"
+        style={{ paddingTop: 'calc(1.5rem + env(safe-area-inset-top, 0px))' }}
+      >
+        {/* Back button (inside scrollable container so it scrolls out of view) */}
+        <div className="px-6 pb-2 max-w-[680px] mx-auto">
+          <button
+            onClick={() => store.setView('home')}
+            className="flex items-center gap-1 text-text-secondary hover:text-text-primary transition-colors"
           >
-            {titleOverflows ? (
-              <>
-                {capitalizeWords(currentEntry.word)}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{capitalizeWords(currentEntry.word)}
-              </>
-            ) : capitalizeWords(currentEntry.word)}
-          </h1>
+            <ChevronLeftIcon className="w-5 h-5" />
+            <span className="text-[0.875rem]">Back</span>
+          </button>
         </div>
-        {phonetic && (
-          <p className="font-mono text-[0.9em] text-text-tertiary tracking-[0.04em] mt-1">
-            {phonetic}
-          </p>
-        )}
-        {currentEntry.sourceLanguage && (
-          <p className="font-mono text-[0.6875rem] text-text-tertiary tracking-[0.08em] uppercase mt-2">
-            {languageLabel(currentEntry.sourceLanguage)}
-            {currentEntry.sourceDictionaryName ? ` - ${currentEntry.sourceDictionaryName}` : ''}
-          </p>
-        )}
-      </div>
 
-      {/* POS Chips */}
-      <div className="px-6 mt-4 max-w-[680px] mx-auto">
-        <div className="flex flex-wrap gap-2">
-          {POS_FILTERS.map(f => {
-            const hasEntries = f.value === 'all' || currentEntry.meanings.some(
-              m => m.partOfSpeech.toLowerCase() === f.value
-            );
-            if (!hasEntries && f.value !== 'all') return null;
-            return (
-              <button
-                key={f.value}
-                onClick={() => setPosFilter(f.value)}
-                className={`px-2 py-0.5 text-[0.6875rem] uppercase tracking-[0.04em] rounded-[8px] transition-all duration-150 font-mono ${
-                  posFilter === f.value
-                    ? 'bg-deep text-canvas'
-                    : 'bg-card-hover text-text-secondary hover:text-text-primary'
-                }`}
-              >
-                {f.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Etymology */}
-      {etymology && (
-        <div className="px-6 mt-6 max-w-[680px] mx-auto">
-          <div className="border-l-2 border-l-accent-brown bg-warm-card pl-4 pr-4 py-3 rounded-r-[15px]">
-            <p className="text-[0.75rem] uppercase tracking-[0.12em] text-text-secondary mb-1 font-body font-medium">
-              Etymology
-            </p>
-            <p className="text-text-secondary italic leading-relaxed" style={{ fontSize: supportingTextSize }}>
-              <LinkedText text={etymology} onWordClick={handleWordClick} />
-            </p>
+        {/* Headword */}
+        <div className="px-6 pb-2 max-w-[680px] mx-auto" ref={titleRef}>
+          <div className={titleOverflows ? 'marquee-container overflow-hidden' : ''}>
+            <h1
+              ref={titleInnerRef}
+              className={`font-display tracking-[-0.02em] text-text-primary leading-tight whitespace-nowrap ${titleOverflows ? 'inline-block' : ''}`}
+              style={{ 
+                fontSize: 'clamp(2.5rem, 8vw, 4.5rem)',
+                animation: titleOverflows ? 'marquee 10s linear infinite' : undefined,
+              }}
+            >
+              {titleOverflows ? (
+                <>
+                  {capitalizeWords(currentEntry.word)}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{capitalizeWords(currentEntry.word)}
+                </>
+              ) : capitalizeWords(currentEntry.word)}
+            </h1>
           </div>
+          {phonetic && (
+            <p className="font-mono text-[0.9em] text-text-tertiary tracking-[0.04em] mt-1">
+              {phonetic}
+            </p>
+          )}
+          {currentEntry.sourceLanguage && (
+            <p className="font-mono text-[0.6875rem] text-text-tertiary tracking-[0.08em] uppercase mt-2">
+              {languageLabel(currentEntry.sourceLanguage)}
+              {currentEntry.sourceDictionaryName ? ` - ${currentEntry.sourceDictionaryName}` : ''}
+            </p>
+          )}
         </div>
-      )}
 
-      {/* Sense Blocks */}
-      <div className="px-6 mt-6 max-w-[680px] mx-auto space-y-10">
-        {filteredMeanings.map((meaning, mi) => (
-          <div key={mi}>
-            {/* POS Header */}
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-6 h-px bg-border-strong" />
-              <h3 className="text-text-secondary text-[0.8125rem] tracking-[0.08em]" style={{ fontVariant: 'small-caps' }}>
-                {meaning.partOfSpeech}
-              </h3>
-            </div>
-
-            {/* Definitions */}
-            <div className="space-y-5">
-              {meaning.definitions.map((def, di) => (
-                <div key={di} className="flex gap-4">
-                  {/* Marginalia number */}
-                  <div className="def-number w-6 flex-shrink-0 pt-0.5 text-right">
-                    {di + 1}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="leading-relaxed text-text-primary" style={{ fontSize: definitionTextSize }}>
-                      <LinkedText text={capitalizeWords(def.definition)} onWordClick={handleWordClick} />
-                    </p>
-                    {(def.examples?.length ? def.examples : def.example ? [def.example] : []).map(example => (
-                      <p key={example} className="mt-1.5 flex items-start gap-2 text-text-secondary italic leading-relaxed" style={{ fontSize: supportingTextSize }}>
-                        <span className="text-text-tertiary not-italic" aria-hidden="true">{EXAMPLE_MARKER}</span>
-                        <span className="min-w-0">
-                          <LinkedText text={`"${capitalizeWords(example)}"`} onWordClick={handleWordClick} />
-                        </span>
-                      </p>
-                    ))}
-                    <RelationLine marker="=" words={def.synonyms} onWordClick={handleWordClick} fontSize={supportingTextSize} />
-                    <RelationLine marker="~" words={def.broader} onWordClick={handleWordClick} fontSize={supportingTextSize} />
-                    <RelationLine marker={NARROWER_MARKER} words={def.narrower} onWordClick={handleWordClick} fontSize={supportingTextSize} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Antonyms */}
-      {allAntonyms.size > 0 && (
-        <div className="px-6 mt-10 max-w-[680px] mx-auto">
-          <div>
-            <h4 className="text-[0.75rem] uppercase tracking-[0.12em] text-text-secondary mb-3 font-body font-medium">
-              Antonyms
-            </h4>
-            <div className="flex flex-wrap gap-2">
-              {Array.from(allAntonyms).slice(0, 12).map(ant => (
+        {/* POS Chips */}
+        <div className="px-6 mt-4 max-w-[680px] mx-auto">
+          <div className="flex flex-wrap gap-2">
+            {POS_FILTERS.map(f => {
+              const hasEntries = f.value === 'all' || currentEntry.meanings.some(
+                m => m.partOfSpeech.toLowerCase() === f.value
+              );
+              if (!hasEntries && f.value !== 'all') return null;
+              return (
                 <button
-                  key={ant}
-                  onClick={() => handleWordClick(ant)}
-                  className="text-[0.8125rem] text-text-secondary border border-text-disabled px-3 py-1 rounded-[8px] hover:bg-deep hover:text-canvas hover:border-deep transition-all duration-150"
+                  key={f.value}
+                  onClick={() => setPosFilter(f.value)}
+                  className={`px-2 py-0.5 text-[0.6875rem] uppercase tracking-[0.04em] rounded-[8px] transition-all duration-150 font-mono ${
+                    posFilter === f.value
+                      ? 'bg-deep text-canvas'
+                      : 'bg-card-hover text-text-secondary hover:text-text-primary'
+                  }`}
                 >
-                  {capitalizeWords(ant)}
+                  {f.label}
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
         </div>
-      )}
 
-      {/* Bottom spacer */}
-      <div className="h-20" />
+        {/* Etymology */}
+        {etymology && (
+          <div className="px-6 mt-6 max-w-[680px] mx-auto">
+            <div className="border-l-2 border-l-accent-brown bg-warm-card pl-4 pr-4 py-3 rounded-r-[15px]">
+              <p className="text-[0.75rem] uppercase tracking-[0.12em] text-text-secondary mb-1 font-body font-medium">
+                Etymology
+              </p>
+              <p className="text-text-secondary italic leading-relaxed" style={{ fontSize: supportingTextSize }}>
+                <LinkedText text={etymology} onWordClick={handleWordClick} />
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Sense Blocks */}
+        <div className="px-6 mt-6 max-w-[680px] mx-auto space-y-10">
+          {filteredMeanings.map((meaning, mi) => (
+            <div key={mi}>
+              {/* POS Header */}
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-6 h-px bg-border-strong" />
+                <h3 className="text-text-secondary text-[0.8125rem] tracking-[0.08em]" style={{ fontVariant: 'small-caps' }}>
+                  {meaning.partOfSpeech}
+                </h3>
+              </div>
+
+              {/* Definitions */}
+              <div className="space-y-5">
+                {meaning.definitions.map((def, di) => (
+                  <div key={di} className="flex gap-4">
+                    {/* Marginalia number */}
+                    <div className="def-number w-6 flex-shrink-0 pt-0.5 text-right">
+                      {di + 1}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="leading-relaxed text-text-primary" style={{ fontSize: definitionTextSize }}>
+                        <LinkedText text={capitalizeWords(def.definition)} onWordClick={handleWordClick} />
+                      </p>
+                      {(def.examples?.length ? def.examples : def.example ? [def.example] : []).map(example => (
+                        <p key={example} className="mt-1.5 flex items-start gap-2 text-text-secondary italic leading-relaxed" style={{ fontSize: supportingTextSize }}>
+                          <span className="text-text-tertiary not-italic" aria-hidden="true">{EXAMPLE_MARKER}</span>
+                          <span className="min-w-0">
+                            <LinkedText text={`"${capitalizeWords(example)}"`} onWordClick={handleWordClick} />
+                          </span>
+                        </p>
+                      ))}
+                      <RelationLine marker="=" words={def.synonyms} onWordClick={handleWordClick} fontSize={supportingTextSize} />
+                      <RelationLine marker="~" words={def.broader} onWordClick={handleWordClick} fontSize={supportingTextSize} />
+                      <RelationLine marker={NARROWER_MARKER} words={def.narrower} onWordClick={handleWordClick} fontSize={supportingTextSize} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Antonyms */}
+        {allAntonyms.size > 0 && (
+          <div className="px-6 mt-10 max-w-[680px] mx-auto">
+            <div>
+              <h4 className="text-[0.75rem] uppercase tracking-[0.12em] text-text-secondary mb-3 font-body font-medium">
+                Antonyms
+              </h4>
+              <div className="flex flex-wrap gap-2">
+                {Array.from(allAntonyms).slice(0, 12).map(ant => (
+                  <button
+                    key={ant}
+                    onClick={() => handleWordClick(ant)}
+                    className="text-[0.8125rem] text-text-secondary border border-text-disabled px-3 py-1 rounded-[8px] hover:bg-deep hover:text-canvas hover:border-deep transition-all duration-150"
+                  >
+                    {capitalizeWords(ant)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

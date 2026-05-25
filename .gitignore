@@ -1,5 +1,8 @@
 node_modules/
 dist/
+.expo/
+app-debug/
+android/.idea/
 .DS_Store
 .env
 *.log

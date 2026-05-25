@@ -20,9 +20,9 @@ const NAV_ITEMS: { view: ViewMode; label: string; Icon: React.FC<{ className?: s
 export function BottomNav({ store }: BottomNavProps) {
   return (
     <nav
-      className="glass-nav fixed bottom-0 left-0 right-0 z-50"
+      className="glass-nav relative z-50 shrink-0"
     >
-      <div className="max-w-[680px] mx-auto flex items-center justify-around px-4 py-2">
+      <div className="max-w-[680px] mx-auto grid grid-cols-3 items-center px-4 py-2">
         {NAV_ITEMS.map(({ view, label, Icon }) => {
           const isActive = store.view === view || 
             (view === 'home' && store.view === 'definition');
@@ -38,7 +38,7 @@ export function BottomNav({ store }: BottomNavProps) {
                   store.setView(view);
                 }
               }}
-              className={`flex flex-col items-center gap-0.5 px-3 py-1.5 transition-colors duration-150 ${
+              className={`flex min-h-12 w-full flex-col items-center justify-center gap-0.5 px-3 py-1.5 transition-colors duration-150 ${
                 isActive ? 'text-accent-teal' : 'text-text-tertiary hover:text-text-secondary'
               }`}
             >
@@ -51,7 +51,7 @@ export function BottomNav({ store }: BottomNavProps) {
         })}
       </div>
       {/* Safe area padding for mobile */}
-      <div className="h-[env(safe-area-inset-bottom,0px)]" />
+      <div className="h-[env(safe-area-inset-bottom,6px)]" />
     </nav>
   );
 }

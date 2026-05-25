@@ -7,6 +7,7 @@ type QueryResult = { columns: string[]; values: SqlValue[][] };
 type SqlDatabase = {
   close(): void;
   exec(sql: string, params?: SqlValue[]): QueryResult[];
+  export(): Uint8Array;
 };
 
 type SqlJsModule = {
@@ -411,6 +412,78 @@ export class SQLiteDictionaryDatabase {
     this.db.close();
   }
 
+  export() {
+    return this.db.export();
+  }
+
+  hasIndexes(): boolean {
+    const rows = this.rows<{ name: string }>(`
+      SELECT name FROM sqlite_master 
+      WHERE type = 'index' AND name = 'idx_word_senses_word'
+    `);
+    return rows.length > 0;
+  }
+
+  createIndexes() {
+    const tablesToIndex = [
+      {
+        table: 'word_senses',
+        indexSql: `
+          CREATE INDEX IF NOT EXISTS idx_word_senses_word ON word_senses(word COLLATE NOCASE);
+          CREATE INDEX IF NOT EXISTS idx_word_senses_equiv ON word_senses(equiv_word COLLATE NOCASE);
+          CREATE INDEX IF NOT EXISTS idx_word_senses_id ON word_senses(ID);
+          CREATE INDEX IF NOT EXISTS idx_word_senses_wordsense ON word_senses(word_sense);
+        `
+      },
+      {
+        table: 'unique_words',
+        indexSql: 'CREATE INDEX IF NOT EXISTS idx_unique_words_word ON unique_words(word COLLATE NOCASE);'
+      },
+      {
+        table: 'derived',
+        indexSql: 'CREATE INDEX IF NOT EXISTS idx_derived_word ON derived(word COLLATE NOCASE);'
+      },
+      {
+        table: 'examples',
+        indexSql: 'CREATE INDEX IF NOT EXISTS idx_examples_word_sense ON examples(word_sense);'
+      },
+      {
+        table: 'similar',
+        indexSql: `
+          CREATE INDEX IF NOT EXISTS idx_similar_id1 ON similar(id1);
+          CREATE INDEX IF NOT EXISTS idx_similar_id2 ON similar(id2);
+        `
+      },
+      {
+        table: 'antonym',
+        indexSql: `
+          CREATE INDEX IF NOT EXISTS idx_antonym_ws1 ON antonym(word_sense1);
+          CREATE INDEX IF NOT EXISTS idx_antonym_ws2 ON antonym(word_sense2);
+        `
+      },
+      {
+        table: 'type_of',
+        indexSql: `
+          CREATE INDEX IF NOT EXISTS idx_type_of_ws1 ON type_of(word_sense1);
+          CREATE INDEX IF NOT EXISTS idx_type_of_ws2 ON type_of(word_sense2);
+        `
+      }
+    ];
+
+    this.db.exec('BEGIN TRANSACTION;');
+    try {
+      for (const item of tablesToIndex) {
+        if (this.tableExists(item.table)) {
+          this.db.exec(item.indexSql);
+        }
+      }
+      this.db.exec('COMMIT;');
+    } catch (e) {
+      this.db.exec('ROLLBACK;');
+      throw e;
+    }
+  }
+
   getEntryCount() {
     const rows = this.rows<{ count: number }>(`
       SELECT COUNT(*) AS count
@@ -496,8 +569,8 @@ export class SQLiteDictionaryDatabase {
       FROM word_senses ws
       LEFT JOIN word_types wt ON wt.word_type = ws.word_type
       LEFT JOIN definitions d ON d.id = ws.ID
-      WHERE lower(ws.word) = ?
-         OR lower(ws.equiv_word) = ?
+      WHERE ws.word = ? COLLATE NOCASE
+         OR ws.equiv_word = ? COLLATE NOCASE
       ORDER BY ws.word_type, ws.sense_no
       LIMIT 120
     `, [normalized, normalized]);
@@ -527,7 +600,7 @@ export class SQLiteDictionaryDatabase {
         SELECT DISTINCT word
         FROM unique_words
         WHERE word IS NOT NULL
-          AND lower(word) LIKE ? ESCAPE '\\'
+          AND word LIKE ? ESCAPE '\\'
         ORDER BY word COLLATE NOCASE
         LIMIT ?
       `, [`${escapeLike(trimmed)}%`, limit]);
@@ -540,7 +613,7 @@ export class SQLiteDictionaryDatabase {
       SELECT DISTINCT word
       FROM unique_words
       WHERE word IS NOT NULL
-        AND lower(word) LIKE ? ESCAPE '\\'
+        AND word LIKE ? ESCAPE '\\'
       ORDER BY word COLLATE NOCASE
       LIMIT 3000
     `, [`${escapeLike(prefix)}%`]);
@@ -586,17 +659,18 @@ export class SQLiteDictionaryDatabase {
 
   private relatedWords(table: 'similar' | 'antonym', leftColumn: string, rightColumn: string, wordSense: number) {
     const rows = this.rows<{ word: string }>(`
-      SELECT DISTINCT related.word
+      SELECT related.word
       FROM ${table} relation
-      JOIN word_senses related
-        ON related.word_sense = CASE
-          WHEN relation.${leftColumn} = ? THEN relation.${rightColumn}
-          ELSE relation.${leftColumn}
-        END
-      WHERE relation.${leftColumn} = ? OR relation.${rightColumn} = ?
-      ORDER BY related.word COLLATE NOCASE
+      JOIN word_senses related ON related.word_sense = relation.${rightColumn}
+      WHERE relation.${leftColumn} = ?
+      UNION
+      SELECT related.word
+      FROM ${table} relation
+      JOIN word_senses related ON related.word_sense = relation.${leftColumn}
+      WHERE relation.${rightColumn} = ?
+      ORDER BY word COLLATE NOCASE
       LIMIT 24
-    `, [wordSense, wordSense, wordSense]);
+    `, [wordSense, wordSense]);
     return uniqueWords(rows.map(row => row.word));
   }
 
@@ -611,15 +685,15 @@ export class SQLiteDictionaryDatabase {
           AND lower(related.word) != lower(?)
           AND (related.usage = ? OR related.usage = 65536)
         UNION
-        SELECT DISTINCT related.word
+        SELECT related.word
         FROM similar relation
-        JOIN word_senses related
-          ON related.ID = CASE
-            WHEN relation.id1 = ? THEN relation.id2
-            ELSE relation.id1
-          END
-        WHERE (relation.id1 = ? OR relation.id2 = ?)
-          AND (related.usage = ? OR related.usage = 65536)
+        JOIN word_senses related ON related.ID = relation.id2
+        WHERE relation.id1 = ? AND (related.usage = ? OR related.usage = 65536)
+        UNION
+        SELECT related.word
+        FROM similar relation
+        JOIN word_senses related ON related.ID = relation.id1
+        WHERE relation.id2 = ? AND (related.usage = ? OR related.usage = 65536)
       )
       ORDER BY word COLLATE NOCASE
       LIMIT 24
@@ -629,7 +703,7 @@ export class SQLiteDictionaryDatabase {
       sense.word,
       sense.usage,
       sense.definition_id,
-      sense.definition_id,
+      sense.usage,
       sense.definition_id,
       sense.usage,
     ]);
@@ -669,6 +743,11 @@ export class SQLiteDictionaryDatabase {
 export async function openSQLiteDictionaryFile(file: File, language: DictionaryLanguage = 'en') {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const database = await SQLiteDictionaryDatabase.open(bytes);
+
+  // Build performance optimization indexes on import
+  database.createIndexes();
+  const indexedBytes = database.export();
+
   const info: SQLiteDictionaryInfo = {
     id: `sqlite-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     name: file.name,
@@ -679,5 +758,5 @@ export async function openSQLiteDictionaryFile(file: File, language: DictionaryL
     active: true,
   };
 
-  return { database, info, bytes };
+  return { database, info, bytes: indexedBytes };
 }

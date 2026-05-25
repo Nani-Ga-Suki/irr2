@@ -44,7 +44,10 @@ export function ActionPill({ store }: ActionPillProps) {
   }, [word, currentEntry]);
 
   return (
-    <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50">
+    <div 
+      className="fixed left-1/2 -translate-x-1/2 z-50"
+      style={{ bottom: 'calc(5rem + env(safe-area-inset-bottom, 0px))' }}
+    >
       <div className={`glass-pill ${justBookmarked ? 'bookmark-pulse' : ''}`}>
         {/* Back */}
         <button

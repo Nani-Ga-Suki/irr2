@@ -330,112 +330,114 @@ export function BookmarksView({ store }: BookmarksViewProps) {
   const historyGroups = groupByDate(history);
 
   return (
-    <div className="pb-28 min-h-screen">
+    <div className="flex-grow flex flex-col min-h-0 overflow-hidden">
       {/* ─── Header ─── */}
-      <div className="sticky top-0 z-40 bg-canvas">
-        <div className="px-6 pt-12 pb-2 max-w-[680px] mx-auto">
+      <div 
+        className="flex-shrink-0 bg-canvas border-b border-border-divider"
+        style={{ paddingTop: 'calc(1.5rem + env(safe-area-inset-top, 0px))' }}
+      >
+        <div className="px-6 pb-2 max-w-[680px] mx-auto">
           <div className="flex items-start justify-between">
             <AnimatedTitle text={activeTab === 'saved' ? 'Saved' : 'History'} />
 
-          {/* Header actions */}
-          <div className="flex items-center gap-1 mt-1">
-            {activeTab === 'saved' ? (
-              <>
-                {/* Share saved list */}
-                <button
-                  onClick={handleShareBookmarks}
-                  className="w-9 h-9 flex items-center justify-center text-text-tertiary hover:text-text-primary transition-colors rounded-[8px] hover:bg-elevated"
-                  title="Share bookmarks"
-                >
-                  <ShareIcon size={18} />
-                </button>
-
-                {/* Edit mode toggle */}
-                <button
-                  onClick={() => { setEditMode(p => !p); setEditingWord(null); }}
-                  className={`w-9 h-9 flex items-center justify-center transition-colors rounded-[8px] ${
-                    editMode ? 'text-accent-teal bg-elevated' : 'text-text-tertiary hover:text-text-primary hover:bg-elevated'
-                  }`}
-                  title={editMode ? 'Done editing' : 'Edit bookmarks'}
-                >
-                  <PencilIcon size={18} filled={editMode} />
-                </button>
-
-                {/* Context menu toggle */}
-                <div className="relative" ref={contextMenuRef}>
+            {/* Header actions */}
+            <div className="flex items-center gap-1 mt-1">
+              {activeTab === 'saved' ? (
+                <>
+                  {/* Share saved list */}
                   <button
-                    ref={contextMenuButtonRef}
-                    onClick={handleContextMenuToggle}
+                    onClick={handleShareBookmarks}
                     className="w-9 h-9 flex items-center justify-center text-text-tertiary hover:text-text-primary transition-colors rounded-[8px] hover:bg-elevated"
-                    title="More options"
+                    title="Share bookmarks"
                   >
-                    <DotsThreeIcon size={18} />
+                    <ShareIcon size={18} />
                   </button>
 
-                </div>
-
-                {/* Hidden import file input */}
-                <input ref={importRef} type="file" accept=".json" className="hidden" onChange={handleImportFile} />
-              </>
-            ) : (
-              <>
-                {/* Share history */}
-                <button
-                  onClick={handleShareHistory}
-                  className="w-9 h-9 flex items-center justify-center text-text-tertiary hover:text-text-primary transition-colors rounded-[8px] hover:bg-elevated"
-                  title="Share history"
-                >
-                  <ShareIcon size={18} />
-                </button>
-
-                {/* Clear history */}
-                {history.length > 0 && (
+                  {/* Edit mode toggle */}
                   <button
-                    onClick={() => setShowClearConfirm(true)}
-                    className="w-9 h-9 flex items-center justify-center text-text-tertiary hover:text-accent-brick transition-colors rounded-[8px] hover:bg-elevated"
-                    title="Clear all history"
+                    onClick={() => { setEditMode(p => !p); setEditingWord(null); }}
+                    className={`w-9 h-9 flex items-center justify-center transition-colors rounded-[8px] ${
+                      editMode ? 'text-accent-teal bg-elevated' : 'text-text-tertiary hover:text-text-primary hover:bg-elevated'
+                    }`}
+                    title={editMode ? 'Done editing' : 'Edit bookmarks'}
                   >
-                    <TrashIcon size={18} />
+                    <PencilIcon size={18} filled={editMode} />
                   </button>
-                )}
-              </>
-            )}
+
+                  {/* Context menu toggle */}
+                  <div className="relative" ref={contextMenuRef}>
+                    <button
+                      ref={contextMenuButtonRef}
+                      onClick={handleContextMenuToggle}
+                      className="w-9 h-9 flex items-center justify-center text-text-tertiary hover:text-text-primary transition-colors rounded-[8px] hover:bg-elevated"
+                      title="More options"
+                    >
+                      <DotsThreeIcon size={18} />
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Share history */}
+                  <button
+                    onClick={handleShareHistory}
+                    className="w-9 h-9 flex items-center justify-center text-text-tertiary hover:text-text-primary transition-colors rounded-[8px] hover:bg-elevated"
+                    title="Share history"
+                  >
+                    <ShareIcon size={18} />
+                  </button>
+
+                  {/* Clear history */}
+                  {history.length > 0 && (
+                    <button
+                      onClick={() => setShowClearConfirm(true)}
+                      className="w-9 h-9 flex items-center justify-center text-text-tertiary hover:text-accent-brick transition-colors rounded-[8px] hover:bg-elevated"
+                      title="Clear all history"
+                    >
+                      <TrashIcon size={18} />
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* ─── Tab bar ─── */}
+        <div className="px-6 max-w-[680px] mx-auto">
+          <div className="relative flex">
+            <button
+              onClick={() => setActiveTab('saved')}
+              className={`flex-1 py-3 text-center text-[0.8125rem] font-mono tracking-[0.04em] uppercase transition-colors duration-200 ${
+                activeTab === 'saved' ? 'text-text-primary' : 'text-text-tertiary hover:text-text-secondary'
+              }`}
+            >
+              Saved
+              <span className="ml-1.5 text-[0.6875rem] text-text-tertiary">{bookmarks.length}</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('history')}
+              className={`flex-1 py-3 text-center text-[0.8125rem] font-mono tracking-[0.04em] uppercase transition-colors duration-200 ${
+                activeTab === 'history' ? 'text-text-primary' : 'text-text-tertiary hover:text-text-secondary'
+              }`}
+            >
+              History
+              <span className="ml-1.5 text-[0.6875rem] text-text-tertiary">{history.length}</span>
+            </button>
+            <div
+              className="tab-indicator absolute bottom-0 left-0 h-[2px] bg-accent-teal"
+              style={{ width: '50%', transform: activeTab === 'history' ? 'translateX(100%)' : 'translateX(0)' }}
+            />
           </div>
         </div>
       </div>
 
-      {/* ─── Tab bar ─── */}
-      <div className="px-6 max-w-[680px] mx-auto">
-        <div className="relative flex border-b border-border-divider">
-          <button
-            onClick={() => setActiveTab('saved')}
-            className={`flex-1 py-3 text-center text-[0.8125rem] font-mono tracking-[0.04em] uppercase transition-colors duration-200 ${
-              activeTab === 'saved' ? 'text-text-primary' : 'text-text-tertiary hover:text-text-secondary'
-            }`}
-          >
-            Saved
-            <span className="ml-1.5 text-[0.6875rem] text-text-tertiary">{bookmarks.length}</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('history')}
-            className={`flex-1 py-3 text-center text-[0.8125rem] font-mono tracking-[0.04em] uppercase transition-colors duration-200 ${
-              activeTab === 'history' ? 'text-text-primary' : 'text-text-tertiary hover:text-text-secondary'
-            }`}
-          >
-            History
-            <span className="ml-1.5 text-[0.6875rem] text-text-tertiary">{history.length}</span>
-          </button>
-          <div
-            className="tab-indicator absolute bottom-0 left-0 h-[2px] bg-accent-teal"
-            style={{ width: '50%', transform: activeTab === 'history' ? 'translateX(100%)' : 'translateX(0)' }}
-          />
-        </div>
-      </div>
-      </div>
+      {/* Hidden import file input */}
+      <input ref={importRef} type="file" accept=".json" className="hidden" onChange={handleImportFile} />
 
       {/* ─── Swipeable content ─── */}
       <div
-        className="overflow-hidden max-w-[680px] mx-auto"
+        className="flex-grow overflow-hidden max-w-[680px] mx-auto w-full relative"
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -446,11 +448,11 @@ export function BookmarksView({ store }: BookmarksViewProps) {
       >
         <div
           ref={trackRef}
-          className="tabs-track"
+          className="tabs-track h-full"
           style={{ transform: activeTab === 'history' ? 'translateX(-100%)' : 'translateX(0)' }}
         >
           {/* ═══ Saved tab ═══ */}
-          <div className="tab-panel px-6">
+          <div className="tab-panel px-6 h-full overflow-y-auto overscroll-behavior-y-contain -webkit-overflow-scrolling-touch pb-28">
             {bookmarks.length === 0 ? (
               <div className="mt-20 text-center page-enter">
                 <p className="text-text-tertiary text-[0.9375rem] leading-relaxed">No saved words yet.</p>
@@ -559,7 +561,7 @@ export function BookmarksView({ store }: BookmarksViewProps) {
           </div>
 
           {/* ═══ History tab ═══ */}
-          <div className="tab-panel px-6">
+          <div className="tab-panel px-6 h-full overflow-y-auto overscroll-behavior-y-contain -webkit-overflow-scrolling-touch pb-28">
             {history.length === 0 ? (
               <div className="mt-20 text-center page-enter">
                 <p className="text-text-tertiary text-[0.9375rem] leading-relaxed">No lookups yet.</p>

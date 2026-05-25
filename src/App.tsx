@@ -18,7 +18,6 @@ export default function App() {
       case 'bookmarks':
         return <BookmarksView store={store} />;
       case 'history':
-        // History is now merged into bookmarks view
         return <BookmarksView store={store} />;
       case 'settings':
         return <SettingsView store={store} />;
@@ -29,11 +28,11 @@ export default function App() {
 
   return (
     <div
-      className="min-h-screen bg-canvas text-text-primary relative"
+      className="h-full w-full bg-canvas text-text-primary relative flex flex-col overflow-hidden"
       data-theme={store.theme}
       style={{ fontSize: `${store.uiSize}px` }}
     >
-      <div className="page-enter" key={store.view + (store.currentEntry?.word || '')}>
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden page-enter" key={store.view + (store.currentEntry?.word || '')}>
         {renderView()}
       </div>
       {store.view === 'definition' && store.currentEntry && (

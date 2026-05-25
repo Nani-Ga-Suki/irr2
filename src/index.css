@@ -3,9 +3,22 @@
 html,
 body,
 #root {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   touch-action: pan-x pan-y;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+}
+
+/* Edge-to-edge: ensure safe areas are respected */
+html {
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
 }
 
 input,
@@ -362,6 +375,13 @@ input:focus {
   isolation: isolate;
 }
 
+.home-glass-header {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+}
+
 .glass-header::before,
 .glass-page-header::before {
   content: '';
@@ -374,6 +394,7 @@ input:focus {
   backdrop-filter: blur(var(--glass-blur-strong)) saturate(180%);
   border-radius: inherit;
   transform: translateZ(0);
+  will-change: transform, backdrop-filter;
 }
 
 .glass-header > *,
@@ -404,7 +425,7 @@ input:focus {
 
 .definition-sticky-header .glass-word-header::before {
   opacity: 0.001;
-  will-change: opacity, backdrop-filter;
+  will-change: opacity, transform, backdrop-filter;
 }
 
 .definition-sticky-header .glass-word-header {
@@ -441,7 +462,9 @@ input:focus {
   background-color: var(--glass-nav-bg);
   -webkit-backdrop-filter: blur(var(--glass-blur-strong)) saturate(180%);
   backdrop-filter: blur(var(--glass-blur-strong)) saturate(180%);
+  border-radius: inherit;
   transform: translateZ(0);
+  will-change: transform, backdrop-filter;
 }
 
 .glass-word-header > * {
@@ -467,7 +490,7 @@ input:focus {
   backdrop-filter: blur(var(--glass-blur-strong)) saturate(180%);
   border-top: 1px solid var(--glass-border);
   transition: background-color 0.35s ease;
-  position: sticky;
+  flex-shrink: 0;
 }
 
 /* Floating action pill — subtle blur */
@@ -484,6 +507,7 @@ input:focus {
   border: 1px solid var(--glass-pill-border);
   box-shadow: var(--glass-pill-shadow);
 
+  -webkit-backdrop-filter: blur(var(--glass-blur-pill)) saturate(180%);
   backdrop-filter: blur(var(--glass-blur-pill)) saturate(180%);
 
   transition: background-color 0.35s ease;
@@ -537,12 +561,23 @@ input:focus {
   background-color: var(--glass-menu-bg);
   -webkit-backdrop-filter: blur(var(--glass-blur-strong)) saturate(180%);
   backdrop-filter: blur(var(--glass-blur-strong)) saturate(180%);
+  border-radius: inherit;
   transform: translateZ(0);
 }
 
 .glass-menu > * {
   position: relative;
   z-index: 1;
+}
+
+.glass-menu > *:first-of-type {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+
+.glass-menu > *:last-of-type {
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
 }
 
 @keyframes menuFloatIn {
@@ -726,3 +761,4 @@ input[type="range"]::-moz-range-thumb {
   position: relative;
   overflow: hidden;
 }
+
