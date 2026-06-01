@@ -20,9 +20,9 @@ const NAV_ITEMS: { view: ViewMode; label: string; Icon: React.FC<{ className?: s
 export function BottomNav({ store }: BottomNavProps) {
   return (
     <nav
-      className="glass-nav fixed bottom-0 left-0 right-0 z-50"
+      className="glass-nav bottom-nav fixed bottom-0 left-0 right-0 z-50"
     >
-      <div className="max-w-[680px] mx-auto grid grid-cols-3 items-center px-4 py-2">
+      <div className="bottom-nav-inner mx-auto grid grid-cols-3 items-center">
         {NAV_ITEMS.map(({ view, label, Icon }) => {
           const isActive = store.view === view || 
             (view === 'home' && store.view === 'definition');
@@ -31,6 +31,8 @@ export function BottomNav({ store }: BottomNavProps) {
             <button
               key={view}
               type="button"
+              aria-label={label}
+              title={label}
               onClick={() => {
                 if (view === 'home') {
                   store.setView('home');
@@ -38,20 +40,17 @@ export function BottomNav({ store }: BottomNavProps) {
                   store.setView(view);
                 }
               }}
-              className={`flex min-h-12 w-full flex-col items-center justify-center gap-0.5 px-3 py-1.5 transition-colors duration-150 ${
+              className={`bottom-nav-button flex w-full items-center justify-center transition-colors duration-150 ${
                 isActive ? 'text-accent-teal' : 'text-text-tertiary hover:text-text-secondary'
               }`}
             >
-              <Icon className="w-5 h-5" />
-              <span className="text-[0.625rem] font-mono tracking-[0.04em] uppercase">
-                {label}
-              </span>
+              <Icon className="bottom-nav-icon" />
             </button>
           );
         })}
       </div>
       {/* Safe area padding for mobile */}
-      <div className="h-[env(safe-area-inset-bottom,6px)]" />
+      <div className="bottom-nav-safe-area" />
     </nav>
   );
 }

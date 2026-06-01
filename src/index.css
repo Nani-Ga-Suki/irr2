@@ -27,6 +27,13 @@ textarea {
   font-size: max(16px, 1rem);
 }
 
+.linked-word {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
 /* ═══════════════════════════════════════════
    THEME: Dark (default)
    ═══════════════════════════════════════════ */
@@ -179,7 +186,6 @@ body::after {
   z-index: 0;
   opacity: 0.001;
   background-color: var(--glass-nav-bg);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
   backdrop-filter: blur(24px) saturate(180%);
   transform: translateZ(0);
 }
@@ -384,7 +390,6 @@ input:focus {
 
 /* Home header: solid opaque background, no blur */
 .home-glass-header::before {
-  -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   background-color: var(--color-canvas) !important;
   opacity: 1 !important;
@@ -398,7 +403,6 @@ input:focus {
   z-index: 0;
   pointer-events: none;
   background-color: var(--glass-nav-bg);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
   backdrop-filter: blur(24px) saturate(180%);
   border-radius: inherit;
   transform: translateZ(0);
@@ -435,7 +439,6 @@ input:focus {
   z-index: 39;
   pointer-events: none;
   background-color: transparent;
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
   backdrop-filter: blur(24px) saturate(180%);
   transform: translateZ(0);
   will-change: backdrop-filter;
@@ -467,7 +470,6 @@ input:focus {
   z-index: 0;
   pointer-events: none;
   background-color: var(--glass-nav-bg);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
   backdrop-filter: blur(24px) saturate(180%);
   border-radius: inherit;
   transform: translateZ(0);
@@ -494,7 +496,6 @@ input:focus {
   z-index: 0;
   pointer-events: none;
   background-color: var(--glass-nav-bg);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
   backdrop-filter: blur(24px) saturate(180%);
   border-radius: inherit;
   transform: translateZ(0);
@@ -520,11 +521,34 @@ input:focus {
 /* Bottom navigation bar — strong blur */
 .glass-nav {
   background-color: var(--glass-nav-bg);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
   backdrop-filter: blur(24px) saturate(180%);
   border-top: 1px solid var(--glass-border);
   transition: background-color 0.35s ease;
   flex-shrink: 0;
+}
+
+.bottom-nav {
+  font-size: 16px;
+}
+
+.bottom-nav-inner {
+  max-width: 680px;
+  padding: 8px 16px;
+}
+
+.bottom-nav-button {
+  min-height: 48px;
+  padding: 6px 12px;
+}
+
+.bottom-nav-icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+.bottom-nav-safe-area {
+  height: env(safe-area-inset-bottom, 6px);
 }
 
 /* Floating action pill — subtle blur */
@@ -541,7 +565,6 @@ input:focus {
   border: 1px solid var(--glass-pill-border);
   box-shadow: var(--glass-pill-shadow);
 
-  -webkit-backdrop-filter: blur(var(--glass-blur-pill)) saturate(180%);
   backdrop-filter: blur(var(--glass-blur-pill)) saturate(180%);
 
   transition: background-color 0.35s ease;
@@ -574,12 +597,13 @@ input:focus {
   background-color: transparent;
   border: 1px solid var(--glass-border);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25), 0 2px 8px rgba(0, 0, 0, 0.15);
-  border-radius: 12px;
+  border-radius: 30px;
   overflow: hidden;
   transition: background-color 0.35s ease;
   isolation: isolate;
   transform: translateZ(0);
   animation: menuFloatIn 0.16s ease-out both;
+  backdrop-filter: blur(var(--glass-blur-pill));
 }
 
 .glass-menu:not(.fixed) {
@@ -593,10 +617,35 @@ input:focus {
   z-index: 0;
   pointer-events: none;
   background-color: var(--glass-menu-bg);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
   backdrop-filter: blur(24px) saturate(180%);
   border-radius: inherit;
   transform: translateZ(0);
+}
+
+.word-search-menu::before {
+  background-color: var(--glass-nav-bg);
+}
+
+.word-search-menu {
+  padding: 4px;
+  font-size: 14px;
+}
+
+.word-search-menu-button {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: 9999px;
+  line-height: 20px;
+}
+
+.word-search-menu-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
 }
 
 .glass-menu > * {

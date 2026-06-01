@@ -2,12 +2,14 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import type { DictionaryEntry, Bookmark, HistoryItem, CustomDictionary, ViewMode, POSFilter, SQLiteDictionaryInfo, DictionaryLanguage, SearchResult } from '../types';
 import { WOTD_POOL, detectLanguage } from '../data/words';
 import {
-  loadPersistedSQLiteDictionaries,
+  loadPersistedSQLiteDictionaryBytes,
+  loadPersistedSQLiteDictionaryInfos,
   openSQLiteDictionaryFile,
   removePersistedSQLiteDictionary,
-  savePersistedSQLiteDictionaries,
+  removePersistedSQLiteDictionaryBytes,
+  savePersistedSQLiteDictionaryBytes,
+  savePersistedSQLiteDictionaryInfos,
   SQLiteDictionaryDatabase,
-  type StoredSQLiteDictionary,
 } from '../data/sqliteDictionary';
 import { resolveDictionaryLanguage } from '../utils/dictionaryLanguage';
 
@@ -27,12 +29,14 @@ function saveJSON(key: string, value: unknown) {
   } catch { /* quota exceeded, silently fail */ }
 }
 
+const MAX_WORD_STACK_ENTRIES = 50;
+
 export type ThemeMode = 'dark' | 'amoled' | 'light';
 
 function normalizeSQLiteDictionaryInfo(
-  dictionary: StoredSQLiteDictionary,
+  dictionary: SQLiteDictionaryInfo,
   index: number,
-): StoredSQLiteDictionary {
+): SQLiteDictionaryInfo {
   return {
     ...dictionary,
     id: dictionary.id || `sqlite-${dictionary.importedAt || Date.now()}-${index}`,
@@ -136,7 +140,7 @@ export function useStore() {
   // Dictionary file data stored in memory (too large for localStorage usually)
   const dictDataRef = useRef<Map<string, Record<string, any>>>(new Map());
   const sqliteDictionaryRefs = useRef<Map<string, SQLiteDictionaryDatabase>>(new Map());
-  const sqliteStoredRef = useRef<Map<string, StoredSQLiteDictionary>>(new Map());
+  const sqliteInfoRef = useRef<Map<string, SQLiteDictionaryInfo>>(new Map());
   const searchRequestRef = useRef(0);
   const refreshedEntryRef = useRef<string | null>(null);
   const [sqliteDictionaries, setSQLiteDictionaries] = useState<SQLiteDictionaryInfo[]>([]);
@@ -146,6 +150,11 @@ export function useStore() {
   // Load dictionary entries from stored data
   useEffect(() => {
     dictionaries.forEach(d => {
+      if (!d.active) {
+        dictDataRef.current.delete(d.id);
+        return;
+      }
+
       if (!dictDataRef.current.has(d.id)) {
         // Try loading from localStorage as fallback
         const data = loadJSON(`lexicon-dict-data-${d.id}`, null);
@@ -163,7 +172,7 @@ export function useStore() {
     async function loadSQLiteDictionaries() {
       setSQLiteLoading(true);
       try {
-        const persisted = await loadPersistedSQLiteDictionaries();
+        const persisted = await loadPersistedSQLiteDictionaryInfos();
         if (persisted.length === 0) {
           if (!cancelled) {
             setSQLiteDictionaries([]);
@@ -172,19 +181,31 @@ export function useStore() {
           return;
         }
 
-        const opened: Array<{ stored: StoredSQLiteDictionary; database: SQLiteDictionaryDatabase }> = [];
-        for (let index = 0; index < persisted.length; index++) {
-          const stored = normalizeSQLiteDictionaryInfo(persisted[index], index);
+        const infos = persisted.map((dictionary, index) => normalizeSQLiteDictionaryInfo(dictionary, index));
+        const opened: Array<{ info: SQLiteDictionaryInfo; database: SQLiteDictionaryDatabase }> = [];
+        const validInfos: SQLiteDictionaryInfo[] = [];
+
+        for (const info of infos) {
+          if (!info.active) {
+            validInfos.push(info);
+            continue;
+          }
+
           try {
-            const database = await SQLiteDictionaryDatabase.open(stored.bytes);
+            let bytes = await loadPersistedSQLiteDictionaryBytes(info.id);
+            if (!bytes) continue;
+
+            const database = await SQLiteDictionaryDatabase.open(bytes);
+            bytes = null;
             
             // Build performance optimization indexes if they are missing (one-time migration for legacy imports)
             if (!database.hasIndexes()) {
               database.createIndexes();
-              stored.bytes = database.export();
+              await savePersistedSQLiteDictionaryBytes(info.id, database.export());
             }
             
-            opened.push({ stored, database });
+            opened.push({ info, database });
+            validInfos.push(info);
           } catch {
             // Skip invalid persisted databases instead of blocking the whole app.
           }
@@ -197,27 +218,26 @@ export function useStore() {
 
         sqliteDictionaryRefs.current.forEach(database => database.close());
         sqliteDictionaryRefs.current.clear();
-        sqliteStoredRef.current.clear();
+        sqliteInfoRef.current.clear();
 
-        opened.forEach(({ stored, database }) => {
-          sqliteDictionaryRefs.current.set(stored.id, database);
-          sqliteStoredRef.current.set(stored.id, stored);
+        validInfos.forEach(info => {
+          sqliteInfoRef.current.set(info.id, info);
         });
 
-        const infos = opened.map(({ stored }) => {
-          const { bytes: _bytes, ...info } = stored;
-          return info;
+        opened.forEach(({ info, database }) => {
+          sqliteDictionaryRefs.current.set(info.id, database);
         });
-        setSQLiteDictionaries(infos);
-        setSQLiteReady(infos.length > 0);
-        if (infos.length > 0) {
-          await savePersistedSQLiteDictionaries(opened.map(({ stored }) => stored));
+
+        setSQLiteDictionaries(validInfos);
+        setSQLiteReady(opened.length > 0);
+        if (validInfos.length > 0) {
+          await savePersistedSQLiteDictionaryInfos(validInfos);
         }
       } catch {
         if (!cancelled) {
           sqliteDictionaryRefs.current.forEach(database => database.close());
           sqliteDictionaryRefs.current.clear();
-          sqliteStoredRef.current.clear();
+          sqliteInfoRef.current.clear();
           setSQLiteDictionaries([]);
           setSQLiteReady(false);
         }
@@ -246,15 +266,15 @@ export function useStore() {
     })));
 
     dictionariesToUpdate.forEach(dictionary => {
-      const stored = sqliteStoredRef.current.get(dictionary.id);
-      if (stored) {
-        sqliteStoredRef.current.set(dictionary.id, {
-          ...stored,
-          language: resolveDictionaryLanguage(stored),
+      const info = sqliteInfoRef.current.get(dictionary.id);
+      if (info) {
+        sqliteInfoRef.current.set(dictionary.id, {
+          ...info,
+          language: resolveDictionaryLanguage(info),
         });
       }
     });
-    void savePersistedSQLiteDictionaries(Array.from(sqliteStoredRef.current.values()));
+    void savePersistedSQLiteDictionaryInfos(Array.from(sqliteInfoRef.current.values()));
   }, [sqliteDictionaries]);
 
   const lookupSQLiteWord = useCallback((word: string, preferredDictionaryId?: string): DictionaryEntry | null => {
@@ -292,6 +312,15 @@ export function useStore() {
     });
   }, []);
 
+  const addEntryToStack = useCallback((entry: DictionaryEntry) => {
+    setWordStack(prev => {
+      const next = [...prev.slice(0, stackIndex + 1), entry];
+      const trimmed = next.slice(-MAX_WORD_STACK_ENTRIES);
+      setStackIndex(trimmed.length - 1);
+      return trimmed;
+    });
+  }, [stackIndex]);
+
   // Fetch word definition
   const lookupWord = useCallback(async (word: string, addToStack = true, preferredDictionaryId?: string) => {
     const trimmed = word.trim().toLowerCase();
@@ -311,8 +340,7 @@ export function useStore() {
       addHistoryEntry(trimmed, sqliteResult);
       setCurrentEntry(sqliteResult);
       if (addToStack) {
-        setWordStack(prev => [...prev.slice(0, stackIndex + 1), sqliteResult]);
-        setStackIndex(prev => prev + 1);
+        addEntryToStack(sqliteResult);
       }
       setIsLoading(false);
       return;
@@ -362,8 +390,7 @@ export function useStore() {
       addHistoryEntry(trimmed, localResult);
       setCurrentEntry(localResult);
       if (addToStack) {
-        setWordStack(prev => [...prev.slice(0, stackIndex + 1), localResult]);
-        setStackIndex(prev => prev + 1);
+        addEntryToStack(localResult);
       }
       setIsLoading(false);
       return;
@@ -379,7 +406,7 @@ export function useStore() {
     addHistoryEntry(trimmed);
     setCurrentEntry(null);
     setIsLoading(false);
-  }, [activeLegacyDictionaryCount, activeSQLiteCount, addHistoryEntry, dictionaries, lookupSQLiteWord, stackIndex, sqliteLoading]);
+  }, [activeLegacyDictionaryCount, activeSQLiteCount, addEntryToStack, addHistoryEntry, dictionaries, lookupSQLiteWord, sqliteLoading]);
 
   useEffect(() => {
     if (!sqliteReady || !currentEntry || activeSQLiteCount === 0) return;
@@ -544,41 +571,49 @@ export function useStore() {
     setSQLiteLoading(true);
     try {
       const imported = await openSQLiteDictionaryFile(file, language);
-      const stored: StoredSQLiteDictionary = {
-        ...imported.info,
-        bytes: imported.bytes,
-      };
       sqliteDictionaryRefs.current.set(imported.info.id, imported.database);
-      sqliteStoredRef.current.set(imported.info.id, stored);
-      setSQLiteDictionaries(prev => [...prev, imported.info]);
+      sqliteInfoRef.current.set(imported.info.id, imported.info);
+      const nextInfos = [...Array.from(sqliteInfoRef.current.values()).filter(info => info.id !== imported.info.id), imported.info];
+      setSQLiteDictionaries(nextInfos);
       setSQLiteReady(true);
-      await savePersistedSQLiteDictionaries(Array.from(sqliteStoredRef.current.values()));
+      await savePersistedSQLiteDictionaryBytes(imported.info.id, imported.bytes);
+      await savePersistedSQLiteDictionaryInfos(nextInfos);
     } finally {
       setSQLiteLoading(false);
     }
   }, []);
 
   const toggleSQLiteDictionary = useCallback(async (id: string) => {
-    const stored = sqliteStoredRef.current.get(id);
-    if (stored) {
-      const updatedStored = { ...stored, active: !stored.active };
-      sqliteStoredRef.current.set(id, updatedStored);
-      await savePersistedSQLiteDictionaries(Array.from(sqliteStoredRef.current.values()));
+    const info = sqliteInfoRef.current.get(id);
+    if (info) {
+      const updatedInfo = { ...info, active: !info.active };
+
+      if (updatedInfo.active && !sqliteDictionaryRefs.current.has(id)) {
+        const bytes = await loadPersistedSQLiteDictionaryBytes(id);
+        if (!bytes) return;
+        const database = await SQLiteDictionaryDatabase.open(bytes);
+        sqliteDictionaryRefs.current.set(id, database);
+      } else if (!updatedInfo.active) {
+        sqliteDictionaryRefs.current.get(id)?.close();
+        sqliteDictionaryRefs.current.delete(id);
+      }
+
+      sqliteInfoRef.current.set(id, updatedInfo);
+      const nextInfos = Array.from(sqliteInfoRef.current.values());
+      await savePersistedSQLiteDictionaryInfos(nextInfos);
+      setSQLiteDictionaries(nextInfos);
+      setSQLiteReady(nextInfos.some(dictionary => dictionary.active));
     }
-    setSQLiteDictionaries(prev => prev.map(dictionary => (
-      dictionary.id === id ? { ...dictionary, active: !dictionary.active } : dictionary
-    )));
   }, []);
 
   const setSQLiteDictionaryLanguage = useCallback(async (id: string, language: DictionaryLanguage) => {
-    const stored = sqliteStoredRef.current.get(id);
-    if (stored) {
-      sqliteStoredRef.current.set(id, { ...stored, language });
-      await savePersistedSQLiteDictionaries(Array.from(sqliteStoredRef.current.values()));
+    const info = sqliteInfoRef.current.get(id);
+    if (info) {
+      sqliteInfoRef.current.set(id, { ...info, language });
+      const nextInfos = Array.from(sqliteInfoRef.current.values());
+      await savePersistedSQLiteDictionaryInfos(nextInfos);
+      setSQLiteDictionaries(nextInfos);
     }
-    setSQLiteDictionaries(prev => prev.map(dictionary => (
-      dictionary.id === id ? { ...dictionary, language } : dictionary
-    )));
   }, []);
 
   const removeSQLiteDictionary = useCallback(async (id: string) => {
@@ -586,13 +621,14 @@ export function useStore() {
     try {
       sqliteDictionaryRefs.current.get(id)?.close();
       sqliteDictionaryRefs.current.delete(id);
-      sqliteStoredRef.current.delete(id);
-      const remaining = Array.from(sqliteStoredRef.current.values());
-      setSQLiteDictionaries(prev => prev.filter(dictionary => dictionary.id !== id));
-      setSQLiteReady(remaining.length > 0);
+      sqliteInfoRef.current.delete(id);
+      const remaining = Array.from(sqliteInfoRef.current.values());
+      setSQLiteDictionaries(remaining);
+      setSQLiteReady(remaining.some(dictionary => dictionary.active));
       setSearchResults([]);
+      await removePersistedSQLiteDictionaryBytes(id);
       if (remaining.length > 0) {
-        await savePersistedSQLiteDictionaries(remaining);
+        await savePersistedSQLiteDictionaryInfos(remaining);
       } else {
         await removePersistedSQLiteDictionary();
       }

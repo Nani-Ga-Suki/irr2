@@ -63,16 +63,39 @@ export function DefinitionView({ store }: DefinitionViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [titleOverflows, setTitleOverflows] = useState(false);
   const titleInnerRef = useRef<HTMLHeadingElement>(null);
+  const currentEntryKey = currentEntry
+    ? `${currentEntry.sourceDictionaryId ?? 'local'}:${currentEntry.word}`
+    : '';
 
   // Check if title overflows
   useEffect(() => {
+    if (isLoading || !currentEntry) {
+      setTitleOverflows(false);
+      return;
+    }
+
     if (titleInnerRef.current && titleRef.current) {
       setTitleOverflows(titleInnerRef.current.scrollWidth > titleRef.current.clientWidth);
     }
-  }, [currentEntry?.word]);
+  }, [currentEntryKey, isLoading]);
+
+  // Scroll to top on entry change
+  useEffect(() => {
+    if (isLoading || !currentEntry) {
+      setShowStickyHeader(false);
+      return;
+    }
+
+    if (scrollRef.current) {
+      scrollRef.current.scrollTo(0, 0);
+      setShowStickyHeader(false);
+    }
+  }, [currentEntryKey, isLoading]);
 
   // Sticky header on scroll
   useEffect(() => {
+    if (isLoading || !currentEntry) return;
+
     const container = scrollRef.current;
     if (!container) return;
 
@@ -83,16 +106,10 @@ export function DefinitionView({ store }: DefinitionViewProps) {
         setShowStickyHeader(rect.bottom < containerRect.top);
       }
     };
+    handleScroll();
     container.addEventListener('scroll', handleScroll, { passive: true });
     return () => container.removeEventListener('scroll', handleScroll);
-  }, [currentEntry?.word]);
-
-  // Scroll to top on entry change
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTo(0, 0);
-    }
-  }, [currentEntry?.word]);
+  }, [currentEntryKey, isLoading]);
 
   const handleWordClick = useCallback((word: string) => {
     store.lookupWord(word, true, currentEntry?.sourceDictionaryId);

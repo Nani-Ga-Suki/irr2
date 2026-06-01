@@ -265,6 +265,21 @@ function openStorage(): Promise<IDBDatabase> {
   });
 }
 
+function dictionaryBytesKey(id: string) {
+  return `database:${id}`;
+}
+
+function hasStoredBytes(dictionary: SQLiteDictionaryInfo | StoredSQLiteDictionary): dictionary is StoredSQLiteDictionary {
+  return 'bytes' in dictionary;
+}
+
+function stripStoredBytes(dictionary: SQLiteDictionaryInfo | StoredSQLiteDictionary): SQLiteDictionaryInfo {
+  if (!hasStoredBytes(dictionary)) return dictionary;
+
+  const { bytes: _bytes, ...info } = dictionary;
+  return info;
+}
+
 function withStorage<T>(
   mode: IDBTransactionMode,
   run: (store: IDBObjectStore) => IDBRequest<T>,
@@ -289,23 +304,64 @@ export function loadPersistedSQLiteDictionary(): Promise<StoredSQLiteDictionary 
     .then(value => value ?? null);
 }
 
-export async function loadPersistedSQLiteDictionaries(): Promise<StoredSQLiteDictionary[]> {
-  const dictionaries = await withStorage<StoredSQLiteDictionary[] | undefined>('readonly', store => store.get(STORAGE_LIST_KEY));
-  if (Array.isArray(dictionaries)) return dictionaries;
+export async function loadPersistedSQLiteDictionaryInfos(): Promise<SQLiteDictionaryInfo[]> {
+  const dictionaries = await withStorage<Array<SQLiteDictionaryInfo | StoredSQLiteDictionary> | undefined>('readonly', store => store.get(STORAGE_LIST_KEY));
+  if (Array.isArray(dictionaries)) {
+    const legacyDictionaries = dictionaries.filter(hasStoredBytes);
+    if (legacyDictionaries.length > 0) {
+      await Promise.all(legacyDictionaries.map(dictionary => (
+        savePersistedSQLiteDictionaryBytes(dictionary.id, dictionary.bytes)
+      )));
+      await savePersistedSQLiteDictionaryInfos(dictionaries.map(stripStoredBytes));
+    }
+
+    return dictionaries.map(stripStoredBytes);
+  }
 
   const legacy = await loadPersistedSQLiteDictionary();
-  return legacy ? [legacy] : [];
+  if (!legacy) return [];
+
+  const info = stripStoredBytes(legacy);
+  await savePersistedSQLiteDictionaryBytes(legacy.id, legacy.bytes);
+  await savePersistedSQLiteDictionaryInfos([info]);
+  await withStorage<undefined>('readwrite', store => store.delete(STORAGE_KEY));
+  return [info];
 }
 
-export function savePersistedSQLiteDictionaries(dictionaries: StoredSQLiteDictionary[]): Promise<IDBValidKey> {
-  return withStorage<IDBValidKey>('readwrite', store => store.put(dictionaries, STORAGE_LIST_KEY));
+export function loadPersistedSQLiteDictionaryBytes(id: string): Promise<Uint8Array | null> {
+  return withStorage<Uint8Array | undefined>('readonly', store => store.get(dictionaryBytesKey(id)))
+    .then(value => value ?? null);
 }
 
-export function removePersistedSQLiteDictionary(): Promise<void> {
-  return Promise.all([
+export function savePersistedSQLiteDictionaryInfos(dictionaries: SQLiteDictionaryInfo[]): Promise<void> {
+  return withStorage<IDBValidKey>('readwrite', store => store.put(dictionaries, STORAGE_LIST_KEY))
+    .then(() => undefined);
+}
+
+export function savePersistedSQLiteDictionaryBytes(id: string, bytes: Uint8Array): Promise<void> {
+  return withStorage<IDBValidKey>('readwrite', store => store.put(bytes, dictionaryBytesKey(id)))
+    .then(() => undefined);
+}
+
+export async function savePersistedSQLiteDictionaries(dictionaries: StoredSQLiteDictionary[]): Promise<void> {
+  await Promise.all(dictionaries.map(dictionary => (
+    savePersistedSQLiteDictionaryBytes(dictionary.id, dictionary.bytes)
+  )));
+  await savePersistedSQLiteDictionaryInfos(dictionaries.map(stripStoredBytes));
+}
+
+export function removePersistedSQLiteDictionaryBytes(id: string): Promise<void> {
+  return withStorage<undefined>('readwrite', store => store.delete(dictionaryBytesKey(id)))
+    .then(() => undefined);
+}
+
+export async function removePersistedSQLiteDictionary(): Promise<void> {
+  const dictionaries = await loadPersistedSQLiteDictionaryInfos().catch(() => []);
+  await Promise.all([
+    ...dictionaries.map(dictionary => removePersistedSQLiteDictionaryBytes(dictionary.id)),
     withStorage<undefined>('readwrite', store => store.delete(STORAGE_KEY)),
     withStorage<undefined>('readwrite', store => store.delete(STORAGE_LIST_KEY)),
-  ]).then(() => undefined);
+  ]);
 }
 
 function normalizeText(value: string) {
@@ -741,8 +797,9 @@ export class SQLiteDictionaryDatabase {
 }
 
 export async function openSQLiteDictionaryFile(file: File, language: DictionaryLanguage = 'en') {
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bytes: Uint8Array | null = new Uint8Array(await file.arrayBuffer());
   const database = await SQLiteDictionaryDatabase.open(bytes);
+  bytes = null;
 
   // Build performance optimization indexes on import
   database.createIndexes();

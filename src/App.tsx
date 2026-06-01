@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useStore } from './hooks/useStore';
 import { HomeView } from './components/HomeView';
 import { DefinitionView } from './components/DefinitionView';
@@ -8,6 +9,44 @@ import { BottomNav } from './components/BottomNav';
 
 export default function App() {
   const store = useStore();
+  const { lookupWord, setView } = store;
+
+  useEffect(() => {
+    const handleNativeBack = () => {
+      const activeElement = document.activeElement;
+      if (
+        activeElement instanceof HTMLElement &&
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeElement.tagName)
+      ) {
+        activeElement.blur();
+      }
+
+      setView('home');
+    };
+
+    window.addEventListener('lexicon:nativeback', handleNativeBack);
+    return () => window.removeEventListener('lexicon:nativeback', handleNativeBack);
+  }, [setView]);
+
+  useEffect(() => {
+    const lookupNativeWord = (word: string | undefined) => {
+      const trimmed = word?.trim();
+      if (trimmed) {
+        lookupWord(trimmed);
+      }
+    };
+
+    const handleNativeLookup = (event: Event) => {
+      const nativeWord = window.LexiconNative?.consumePendingLookup?.();
+      const eventWord = (event as CustomEvent<{ word?: string }>).detail?.word;
+      lookupNativeWord(nativeWord || eventWord);
+    };
+
+    window.addEventListener('lexicon:lookup', handleNativeLookup);
+    lookupNativeWord(window.LexiconNative?.consumePendingLookup?.());
+
+    return () => window.removeEventListener('lexicon:lookup', handleNativeLookup);
+  }, [lookupWord]);
 
   const renderView = () => {
     switch (store.view) {
